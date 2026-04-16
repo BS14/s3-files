@@ -11,6 +11,13 @@ resource "aws_s3_bucket" "this" {
   bucket = "${random_pet.bucket_prefix.id}-${random_id.bucket_suffix.dec}"
 }
 
+resource "aws_s3_bucket_versioning" "this" {
+  bucket = aws_s3_bucket.this.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 resource "aws_s3_bucket_public_access_block" "this" {
   bucket = aws_s3_bucket.this.id
 

@@ -20,6 +20,18 @@ resource "aws_iam_role_policy_attachment" "ssm_managed" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+# 2. S3 Files Client Read/Write
+resource "aws_iam_role_policy_attachment" "s3_files_client" {
+  role       = aws_iam_role.ec2_role.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonS3FilesClientReadWriteAccess"
+}
+
+# 3. EFS Utils Managed Policy
+resource "aws_iam_role_policy_attachment" "efs_utils" {
+  role       = aws_iam_role.ec2_role.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonElasticFileSystemsUtils"
+}
+
 # Your Custom S3 Policy
 resource "aws_iam_role_policy" "s3_access" {
   name = "S3BucketAccess"
@@ -28,12 +40,11 @@ resource "aws_iam_role_policy" "s3_access" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "S3BucketAccess"
-        Effect   = "Allow"
-        Action   = [
+        Sid    = "S3BucketAccess"
+        Effect = "Allow"
+        Action = [
           "s3:GetObject",
-          "s3:PutObject",
-          "s3:DeleteObject",
+          "s3:GetObjectVersion",
           "s3:ListBucket"
         ]
         Resource = [
@@ -65,6 +76,21 @@ resource "aws_security_group" "ec2_sg" {
   tags = local.common_tags
 }
 
+resource "aws_security_group" "s3_files_sg" {
+  name   = "${var.project}-${var.env}-s3files-sg"
+  vpc_id = aws_vpc.main.id
+
+  # Allow inbound NFS traffic from the EC2 Security Group
+  ingress {
+    from_port       = 2049
+    to_port         = 2049
+    protocol        = "tcp"
+    security_groups = [aws_security_group.ec2_sg.id]
+  }
+
+  tags = local.common_tags
+}
+
 data "aws_ami" "ubuntu_24_04" {
   most_recent = true
   owners      = ["099720109477"] # Canonical
@@ -76,12 +102,12 @@ data "aws_ami" "ubuntu_24_04" {
 }
 
 resource "aws_instance" "private_node" {
-  ami           = data.aws_ami.ubuntu_24_04.id
-  instance_type = "t3.micro"
-  subnet_id            = aws_subnet.private[0].id
-  iam_instance_profile = aws_iam_instance_profile.ec2_profile.name
+  ami                    = data.aws_ami.ubuntu_24_04.id
+  instance_type          = "t3.micro"
+  subnet_id              = aws_subnet.private[0].id
+  iam_instance_profile   = aws_iam_instance_profile.ec2_profile.name
   vpc_security_group_ids = [aws_security_group.ec2_sg.id]
-  
+
   tags = merge(local.common_tags, {
     Name = "${var.project}-${var.env}-private-instance"
   })
